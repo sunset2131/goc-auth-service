@@ -1,0 +1,42 @@
+name: goc-local-demo
+services:
+  mock-goc:
+    build: ./mock_goc
+    read_only: true
+    environment:
+      MOCK_APP_URL: "${MOCK_APP_URL:-http://127.0.0.1:18080/smc/?isAddShsncToken=true}"
+    ports:
+      - "127.0.0.1:${MOCK_PORT:-18081}:8000"
+    networks: [mock, portal]
+
+  auth:
+    image: goc-auth-service:1.0.0
+    pull_policy: never
+    read_only: true
+    environment:
+      GOC_CLIENT_TOKENS: '{"review":"${GOC_MOCK_CLIENT_KEY:?provide a random hex key}"}'
+      GOC_VERIFY_URL: http://mock-goc:8000/user/passport/findUserByToken
+      GOC_VERIFY_TIMEOUT: "2"
+    depends_on:
+      mock-goc:
+        condition: service_healthy
+    networks: [mock]
+
+  checks:
+    profiles: [test]
+    image: goc-auth-service:1.0.0
+    pull_policy: never
+    read_only: true
+    environment:
+      GOC_MOCK_CLIENT_KEY: "${GOC_MOCK_CLIENT_KEY:?provide a random hex key}"
+    volumes:
+      - ./tests/mock_checks.py:/checks.py:ro
+    command: ["python", "/checks.py"]
+    healthcheck:
+      disable: true
+    networks: [mock]
+
+networks:
+  portal: {}
+  mock:
+    internal: true

@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="GOC 单点登录本地模拟入口：模拟身份与故障场景，仅用于本机回归与联调。">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>GOC 单点登录 · 本地模拟入口</title>
+<style>
+:root{
+  color-scheme:light dark;
+  --bg:#edf1f7;
+  --surface:#ffffff;
+  --surface-soft:#f5f8fc;
+  --ink:#0f1b2d;
+  --ink-soft:#33425a;
+  --muted:#57677e;
+  --line:#dde4ee;
+  --line-strong:#c9d3e2;
+  --brand:#1e4fd8;
+  --brand-ink:#183eae;
+  --brand-soft:#e9efff;
+  --brand-line:#bccdff;
+  --ok:#0b7355;
+  --ok-soft:#e2f4ec;
+  --ok-line:#b9e3d4;
+  --warn:#8a5400;
+  --warn-soft:#fbf0da;
+  --warn-line:#ecd6a8;
+  --danger:#a82622;
+  --danger-soft:#fceceb;
+  --danger-line:#f0c6c3;
+  --focus:#1e4fd8;
+  --btn-bg:#1e4fd8;
+  --btn-bg-hover:#173fae;
+  --btn-ink:#ffffff;
+  --shadow:0 1px 2px rgba(15,27,45,.04),0 14px 34px -16px rgba(15,27,45,.22);
+  --shadow-lift:0 2px 4px rgba(15,27,45,.05),0 20px 40px -18px rgba(15,27,45,.28);
+  --radius:16px;
+  --mono:ui-monospace,SFMono-Regular,"Cascadia Mono","Consolas","Liberation Mono",monospace;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#0a111d;
+    --surface:#111b2b;
+    --surface-soft:#162238;
+    --ink:#e9eef7;
+    --ink-soft:#c6d1e2;
+    --muted:#94a4bd;
+    --line:#22304a;
+    --line-strong:#33445f;
+    --brand:#8fb0ff;
+    --brand-ink:#c3d5ff;
+    --brand-soft:#16264a;
+    --brand-line:#2c4478;
+    --ok:#63d6b2;
+    --ok-soft:#0f2a23;
+    --ok-line:#1f4c3f;
+    --warn:#f0c069;
+    --warn-soft:#2a2112;
+    --warn-line:#4a3a1c;
+    --danger:#ff9e98;
+    --danger-soft:#2d1717;
+    --danger-line:#55292a;
+    --focus:#8fb0ff;
+    --btn-bg:#8fb0ff;
+    --btn-bg-hover:#aec8ff;
+    --btn-ink:#0a1424;
+    --shadow:0 1px 2px rgba(0,0,0,.4),0 16px 36px -18px rgba(0,0,0,.8);
+    --shadow-lift:0 2px 5px rgba(0,0,0,.5),0 22px 48px -18px rgba(0,0,0,.9);
+  }
+}
+*{box-sizing:border-box}
+body{
+  margin:0;
+  font-family:system-ui,-apple-system,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  font-size:16px;
+  line-height:1.65;
+  color:var(--ink);
+  background:var(--bg);
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+}
+code{font-family:var(--mono)}
+a{color:var(--brand-ink)}
+a:focus-visible{outline:3px solid var(--focus);outline-offset:3px;border-radius:8px}
+::selection{background:var(--brand-soft);color:var(--brand-ink)}
+
+.masthead{
+  border-bottom:1px solid var(--line);
+  background:
+    radial-gradient(48rem 24rem at 94% -12%,var(--brand-soft),transparent 66%),
+    radial-gradient(34rem 20rem at 2% -18%,var(--ok-soft),transparent 62%),
+    linear-gradient(180deg,var(--surface),var(--bg));
+}
+.masthead-inner{
+  max-width:1080px;
+  margin:0 auto;
+  padding:clamp(18px,3vw,28px) clamp(16px,4vw,32px) clamp(34px,6vw,58px);
+}
+.brandbar{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:14px;
+  flex-wrap:wrap;
+  margin-bottom:clamp(26px,5vw,46px);
+}
+.brand{display:flex;align-items:center;gap:12px;margin:0}
+.brandmark{
+  width:42px;height:42px;flex:none;
+  display:grid;place-items:center;
+  border-radius:12px;
+  background:linear-gradient(150deg,var(--brand),#0b2a7a);
+  color:#fff;
+  font-size:1.05rem;
+  font-weight:750;
+  letter-spacing:.02em;
+  box-shadow:0 10px 24px -12px rgba(30,79,216,.8);
+}
+.brandtext{display:flex;flex-direction:column;line-height:1.3;font-size:.98rem;font-weight:650;letter-spacing:-.005em}
+.brandtext small{font-size:.7rem;font-weight:500;color:var(--muted);letter-spacing:.05em}
+.status{
+  display:inline-flex;align-items:center;gap:8px;
+  margin:0;padding:7px 13px;
+  border:1px solid var(--ok-line);
+  border-radius:999px;
+  background:var(--ok-soft);
+  color:var(--ok);
+  font-size:.76rem;
+  font-weight:650;
+  letter-spacing:.02em;
+}
+.status::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.hero{max-width:50rem}
+.hero h1{
+  margin:0;
+  font-size:clamp(2.02rem,5.2vw,3.3rem);
+  font-weight:750;
+  line-height:1.14;
+  letter-spacing:-.035em;
+}
+.hero h1 .hl{color:var(--brand-ink)}
+.hero > p{
+  margin:18px 0 0;
+  max-width:56ch;
+  font-size:clamp(.97rem,1.5vw,1.05rem);
+  color:var(--muted);
+}
+.hero-meta{display:flex;flex-wrap:wrap;gap:7px;margin:22px 0 0;padding:0;list-style:none}
+.hero-meta li{
+  padding:3px 10px;
+  border:1px solid var(--line);
+  border-radius:999px;
+  background:var(--surface);
+  color:var(--muted);
+  font-size:.72rem;
+  font-weight:600;
+  letter-spacing:.02em;
+}
+
+.shell{width:100%;max-width:1080px;margin:0 auto;padding-inline:clamp(16px,4vw,32px)}
+.notice{
+  position:relative;
+  margin-top:calc(-1 * clamp(12px,2.4vw,22px));
+  border:1px solid var(--line);
+  border-left:3px solid var(--brand);
+  border-radius:14px;
+  background:var(--surface);
+  box-shadow:var(--shadow);
+  overflow:hidden;
+}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0;padding:0;list-style:none}
+.facts li{padding:15px 20px;border-left:1px solid var(--line)}
+.facts li:first-child{border-left:0}
+.fact-k{
+  display:block;
+  margin-bottom:3px;
+  color:var(--brand-ink);
+  font-size:.7rem;
+  font-weight:750;
+  letter-spacing:.14em;
+}
+.fact-v{display:block;color:var(--ink-soft);font-size:.85rem;line-height:1.55}
+
+.section{margin-top:clamp(40px,7vw,68px)}
+.section-head{max-width:66ch;margin-bottom:clamp(15px,3vw,22px)}
+.eyebrow{
+  display:flex;align-items:center;gap:10px;
+  margin:0 0 6px;
+  color:var(--brand-ink);
+  font-size:.72rem;
+  font-weight:700;
+  letter-spacing:.16em;
+  font-variant-numeric:tabular-nums;
+}
+.eyebrow::before{content:"";width:22px;height:2px;flex:none;border-radius:2px;background:var(--brand);opacity:.55}
+.section-head h2{margin:0 0 6px;font-size:clamp(1.45rem,3.2vw,1.85rem);line-height:1.25;letter-spacing:-.025em}
+.section-note{margin:0;color:var(--muted);font-size:.94rem}
+
+.identity-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(14px,2.4vw,20px)}
+.identity{
+  position:relative;
+  display:flex;flex-direction:column;gap:16px;
+  padding:clamp(18px,3vw,24px);
+  border:1px solid var(--line);
+  border-radius:var(--radius);
+  background:var(--surface);
+  box-shadow:var(--shadow);
+  overflow:hidden;
+  transition:border-color .18s,box-shadow .18s;
+}
+.identity::before{
+  content:"";position:absolute;inset:0 0 auto;height:3px;
+  background:linear-gradient(90deg,var(--brand),transparent 78%);
+  opacity:.75;
+}
+.identity:hover{border-color:var(--line-strong);box-shadow:var(--shadow-lift)}
+.identity-head{display:flex;align-items:center;gap:13px}
+.monogram{
+  width:46px;height:46px;flex:none;
+  display:grid;place-items:center;
+  border:1px solid var(--brand-line);
+  border-radius:13px;
+  background:var(--brand-soft);
+  color:var(--brand-ink);
+  font-size:1.2rem;
+  font-weight:750;
+  line-height:1;
+}
+.monogram.teal{background:var(--ok-soft);border-color:var(--ok-line);color:var(--ok)}
+.identity-name{min-width:0}
+.identity-name h3{margin:0;font-size:1.14rem;line-height:1.3;letter-spacing:-.015em}
+.identity-name p{margin:1px 0 0;color:var(--muted);font-family:var(--mono);font-size:.78rem}
+.tag{
+  flex:none;margin-left:auto;
+  padding:3px 9px;
+  border:1px solid var(--ok-line);
+  border-radius:999px;
+  background:var(--ok-soft);
+  color:var(--ok);
+  font-size:.7rem;
+  font-weight:700;
+  letter-spacing:.04em;
+}
+.identity-meta{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px 12px;
+  margin:0;padding:12px 14px;
+  border:1px solid var(--line);
+  border-radius:11px;
+  background:var(--surface-soft);
+}
+.identity-meta div{min-width:0}
+.identity-meta dt{margin-bottom:1px;color:var(--muted);font-size:.7rem;font-weight:700;letter-spacing:.1em}
+.identity-meta dd{margin:0;color:var(--ink-soft);font-size:.84rem;font-weight:600;line-height:1.45}
+.identity-actions{display:flex;flex-direction:column;gap:8px;margin-top:auto}
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  min-height:46px;padding:0 18px;
+  border-radius:11px;
+  background:var(--btn-bg);
+  color:var(--btn-ink);
+  font-weight:650;
+  font-size:.93rem;
+  text-decoration:none;
+  box-shadow:0 10px 22px -12px rgba(30,79,216,.7);
+  transition:background .18s,transform .18s,box-shadow .18s;
+}
+.btn::after{content:"→";font-size:1.05em;line-height:1;transition:transform .18s}
+.btn:hover{background:var(--btn-bg-hover);transform:translateY(-1px);box-shadow:0 14px 26px -12px rgba(30,79,216,.75)}
+.btn:hover::after{transform:translateX(2px)}
+.identity-path{margin:0;text-align:center;color:var(--muted);font-family:var(--mono);font-size:.72rem}
+.fineprint{
+  display:flex;gap:9px;align-items:flex-start;
+  margin:12px 0 0;
+  color:var(--muted);
+  font-size:.82rem;
+}
+.fineprint::before{
+  content:"注";flex:none;
+  width:18px;height:18px;
+  display:grid;place-items:center;
+  margin-top:1px;
+  border:1px solid var(--brand-line);
+  border-radius:5px;
+  background:var(--brand-soft);
+  color:var(--brand-ink);
+  font-size:.64rem;
+  font-weight:750;
+  line-height:1;
+}
+
+.group-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(14px,2.4vw,20px);align-items:start}
+.group{
+  border:1px solid var(--line);
+  border-radius:var(--radius);
+  background:var(--surface);
+  box-shadow:var(--shadow);
+  overflow:hidden;
+}
+.group-head{
+  display:flex;gap:12px;align-items:flex-start;
+  padding:17px 19px;
+  border-bottom:1px solid var(--line);
+  background:var(--surface-soft);
+}
+.group-dot{width:9px;height:9px;flex:none;margin-top:7px;border-radius:50%}
+.dot-warn{background:var(--warn);box-shadow:0 0 0 4px var(--warn-soft)}
+.dot-danger{background:var(--danger);box-shadow:0 0 0 4px var(--danger-soft)}
+.group-head h3{margin:0;font-size:1.02rem;line-height:1.35;letter-spacing:-.01em}
+.group-head p{margin:2px 0 0;color:var(--muted);font-size:.79rem;line-height:1.5}
+.group-count{
+  flex:none;margin-left:auto;
+  padding:2px 8px;
+  border:1px solid var(--line);
+  border-radius:999px;
+  background:var(--surface);
+  color:var(--muted);
+  font-size:.7rem;
+  font-weight:700;
+  letter-spacing:.04em;
+  white-space:nowrap;
+}
+.scenario{display:flex;align-items:center;gap:14px;padding:15px 19px}
+.scenario + .scenario{border-top:1px solid var(--line)}
+.scenario-body{flex:1;min-width:0}
+.scenario-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.scenario-title h4{margin:0;font-size:.95rem;line-height:1.4;letter-spacing:-.005em}
+.chip{
+  padding:1px 7px;
+  border:1px solid transparent;
+  border-radius:6px;
+  font-family:var(--mono);
+  font-size:.68rem;
+  font-weight:700;
+  line-height:1.6;
+  letter-spacing:.02em;
+}
+.chip-warn{background:var(--warn-soft);border-color:var(--warn-line);color:var(--warn)}
+.chip-danger{background:var(--danger-soft);border-color:var(--danger-line);color:var(--danger)}
+.chip-neutral{background:var(--surface-soft);border-color:var(--line-strong);color:var(--ink-soft)}
+.scenario-desc{margin:3px 0 0;color:var(--muted);font-size:.84rem;line-height:1.55}
+.scenario-desc code{
+  padding:0 4px;
+  border:1px solid var(--line);
+  border-radius:5px;
+  background:var(--surface-soft);
+  color:var(--ink-soft);
+  font-size:.82em;
+}
+.scenario-path{margin:5px 0 0;color:var(--muted);font-family:var(--mono);font-size:.71rem}
+.action{
+  flex:none;
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  min-height:38px;padding:0 13px;
+  border:1px solid var(--line-strong);
+  border-radius:9px;
+  background:var(--surface);
+  color:var(--ink-soft);
+  font-size:.82rem;
+  font-weight:650;
+  text-decoration:none;
+  transition:background .18s,border-color .18s,color .18s;
+}
+.action::after{content:"→";font-size:.95em;line-height:1;transition:transform .18s}
+.action:hover{background:var(--brand-soft);border-color:var(--brand-line);color:var(--brand-ink)}
+.action:hover::after{transform:translateX(2px)}
+
+.result-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(12px,2vw,16px)}
+.result{
+  padding:17px 19px;
+  border:1px solid var(--line);
+  border-radius:14px;
+  background:var(--surface);
+  box-shadow:var(--shadow);
+}
+.result-k{
+  display:flex;align-items:center;gap:7px;
+  margin:0 0 6px;
+  color:var(--brand-ink);
+  font-size:.7rem;
+  font-weight:750;
+  letter-spacing:.1em;
+}
+.result-k::before{content:"";width:6px;height:6px;flex:none;border-radius:50%;background:currentColor}
+.result h3{margin:0 0 4px;font-size:1rem;line-height:1.4;letter-spacing:-.01em}
+.result p:last-child{margin:0;color:var(--muted);font-size:.85rem;line-height:1.6}
+.result p code{color:var(--ink-soft);font-size:.9em;overflow-wrap:anywhere}
+.result-ok .result-k{color:var(--ok)}
+.result-danger .result-k{color:var(--danger)}
+.result-idle .result-k{color:var(--muted)}
+
+.footer{margin-top:clamp(48px,8vw,84px);border-top:1px solid var(--line);background:var(--surface)}
+.footer-inner{
+  max-width:1080px;
+  margin:0 auto;
+  padding:24px clamp(16px,4vw,32px) 36px;
+  display:flex;align-items:flex-start;justify-content:space-between;gap:20px;flex-wrap:wrap;
+}
+.footer-title{margin:0 0 4px;color:var(--ink-soft);font-size:.85rem;font-weight:700;letter-spacing:.01em}
+.footer-text{margin:0;max-width:64ch;color:var(--muted);font-size:.79rem;line-height:1.65}
+.footer-badge{
+  flex:none;margin:0;padding:5px 11px;
+  border:1px solid var(--warn-line);
+  border-radius:999px;
+  background:var(--warn-soft);
+  color:var(--warn);
+  font-size:.7rem;
+  font-weight:700;
+  letter-spacing:.05em;
+}
+
+@media (max-width:960px){
+  .group-grid{grid-template-columns:1fr}
+}
+@media (max-width:760px){
+  .facts{grid-template-columns:1fr}
+  .facts li{border-left:0;border-top:1px solid var(--line)}
+  .facts li:first-child{border-top:0}
+  .identity-grid{grid-template-columns:1fr}
+  .result-grid{grid-template-columns:1fr}
+  .scenario{flex-direction:column;align-items:stretch;gap:10px}
+  .action{align-self:stretch;min-height:44px}
+}
+@media (max-width:420px){
+  .identity-meta{grid-template-columns:1fr 1fr}
+  .identity-meta div:last-child{grid-column:1 / -1}
+  .monogram{width:42px;height:42px}
+}
+@media (prefers-reduced-motion:reduce){
+  *{transition:none !important}
+}
+</style>
+</head>
+<body>
+<header class="masthead">
+  <div class="masthead-inner">
+    <div class="brandbar">
+      <p class="brand">
+        <span class="brandmark" aria-hidden="true">G</span>
+        <span class="brandtext">GOC Mock<small>本地联调控制台</small></span>
+      </p>
+      <p class="status">仅本地联调 · 模拟数据</p>
+    </div>
+    <div class="hero">
+      <h1>GOC 单点登录<br><span class="hl">本地模拟入口</span></h1>
+      <p>选择一个模拟身份完成登录，或触发指定故障查看校验服务的错误码。用户、令牌与响应全部由本机 Mock 生成，不连接真实 GOC。</p>
+      <ul class="hero-meta">
+        <li>第二阶段 · 回归与联调</li>
+        <li>8 个入口</li>
+        <li>单文件 · 无脚本</li>
+      </ul>
+    </div>
+  </div>
+</header>
+
+<main class="shell">
+  <aside class="notice" aria-label="使用须知">
+    <ul class="facts">
+      <li>
+        <span class="fact-k">模拟数据</span>
+        <span class="fact-v">不产生真实令牌，不连接真实 GOC，页面不保存任何内容。</span>
+      </li>
+      <li>
+        <span class="fact-k">启动前提</span>
+        <span class="fact-v">成功链接需先启动预审平台监听回调，否则 303 跳转后目标页无法打开。</span>
+      </li>
+      <li>
+        <span class="fact-k">页面边界</span>
+        <span class="fact-v">单文件、内联样式、无脚本、无外部请求、无本地存储。</span>
+      </li>
+    </ul>
+  </aside>
+
+  <section class="section" aria-labelledby="identity-heading">
+    <header class="section-head">
+      <p class="eyebrow">01 / 身份切换</p>
+      <h2 id="identity-heading">模拟身份</h2>
+      <p class="section-note">Alice 与 Bob 仅身份不同，权限完全相同，均为标准用户。</p>
+    </header>
+    <div class="identity-grid">
+      <article class="identity" aria-labelledby="alice-name">
+        <header class="identity-head">
+          <span class="monogram" aria-hidden="true">A</span>
+          <div class="identity-name">
+            <h3 id="alice-name">Alice</h3>
+            <p>alice</p>
+          </div>
+          <span class="tag">成功路径</span>
+        </header>
+        <dl class="identity-meta">
+          <div><dt>身份</dt><dd>标准用户</dd></div>
+          <div><dt>权限</dt><dd>与 Bob 相同</dd></div>
+          <div><dt>令牌</dt><dd>本地生成</dd></div>
+        </dl>
+        <div class="identity-actions">
+          <a class="btn" href="/launch/alice">以 Alice 登录</a>
+          <p class="identity-path"><code>/launch/alice</code></p>
+        </div>
+      </article>
+      <article class="identity" aria-labelledby="bob-name">
+        <header class="identity-head">
+          <span class="monogram teal" aria-hidden="true">B</span>
+          <div class="identity-name">
+            <h3 id="bob-name">Bob</h3>
+            <p>bob</p>
+          </div>
+          <span class="tag">成功路径</span>
+        </header>
+        <dl class="identity-meta">
+          <div><dt>身份</dt><dd>标准用户</dd></div>
+          <div><dt>权限</dt><dd>与 Alice 相同</dd></div>
+          <div><dt>令牌</dt><dd>本地生成</dd></div>
+        </dl>
+        <div class="identity-actions">
+          <a class="btn" href="/launch/bob">以 Bob 登录</a>
+          <p class="identity-path"><code>/launch/bob</code></p>
+        </div>
+      </article>
+    </div>
+    <p class="fineprint">所有菜单链接（含故障场景）都会以 303 跳回预审平台回调；需先启动预审平台，否则目标页无法打开。Mock 只负责回跳，不检查回调是否在线，这属于环境未就绪，不是校验失败。</p>
+  </section>
+
+  <section class="section" aria-labelledby="failure-heading">
+    <header class="section-head">
+      <p class="eyebrow">02 / 故障复现</p>
+      <h2 id="failure-heading">错误分组</h2>
+      <p class="section-note">按错误来源分为两组；标注的 403/502/504 是内网鉴权服务的结果码，浏览器最终呈现取决于预审平台。除 missing 归应用侧处理外，失败一律拒绝，不做降级放行。</p>
+    </header>
+    <div class="group-grid">
+      <section class="group" aria-labelledby="token-group-heading">
+        <header class="group-head">
+          <span class="group-dot dot-warn" aria-hidden="true"></span>
+          <div>
+            <h3 id="token-group-heading">令牌异常</h3>
+            <p>无效或过期的令牌会被 GOC 拒绝；缺失令牌交由应用侧处理。</p>
+          </div>
+          <span class="group-count">3 个场景</span>
+        </header>
+        <div class="scenario-list">
+          <article class="scenario">
+            <div class="scenario-body">
+              <div class="scenario-title"><h4>无效令牌</h4><span class="chip chip-warn">403</span></div>
+              <p class="scenario-desc">Mock 返回 401，鉴权服务映射为 403 <code>GOC_TOKEN_INVALID</code>。</p>
+              <p class="scenario-path"><code>/launch/invalid</code></p>
+            </div>
+            <a class="action" href="/launch/invalid" aria-label="触发无效令牌场景">触发</a>
+          </article>
+          <article class="scenario">
+            <div class="scenario-body">
+              <div class="scenario-title"><h4>过期令牌</h4><span class="chip chip-warn">403</span></div>
+              <p class="scenario-desc">Mock 立即返回业务码 403，模拟令牌已失效，鉴权服务映射为 403 <code>GOC_TOKEN_INVALID</code>。</p>
+              <p class="scenario-path"><code>/launch/expired</code></p>
+            </div>
+            <a class="action" href="/launch/expired" aria-label="触发过期令牌场景">触发</a>
+          </article>
+          <article class="scenario">
+            <div class="scenario-body">
+              <div class="scenario-title"><h4>缺失令牌</h4><span class="chip chip-neutral">无令牌</span></div>
+              <p class="scenario-desc">回调不追加 snc-token，用于回归应用侧缺少令牌时的处理；不触发 GOC 校验。预审平台若已存在会话，可能直接恢复会话而不报缺少令牌。</p>
+              <p class="scenario-path"><code>/launch/missing</code></p>
+            </div>
+            <a class="action" href="/launch/missing" aria-label="触发缺失令牌场景">触发</a>
+          </article>
+        </div>
+      </section>
+
+      <section class="group" aria-labelledby="upstream-group-heading">
+        <header class="group-head">
+          <span class="group-dot dot-danger" aria-hidden="true"></span>
+          <div>
+            <h3 id="upstream-group-heading">上游异常</h3>
+            <p>GOC 无有效响应，按故障类型返回 502 或 504。</p>
+          </div>
+          <span class="group-count">3 个场景</span>
+        </header>
+        <div class="scenario-list">
+          <article class="scenario">
+            <div class="scenario-body">
+              <div class="scenario-title"><h4>校验超时</h4><span class="chip chip-danger">504</span></div>
+              <p class="scenario-desc">GOC 未在约定时限内响应（Mock 挂起 8 秒），鉴权服务超时拒绝，返回 504 <code>GOC_TIMEOUT</code>。</p>
+              <p class="scenario-path"><code>/launch/timeout</code></p>
+            </div>
+            <a class="action" href="/launch/timeout" aria-label="触发校验超时场景">触发</a>
+          </article>
+          <article class="scenario">
+            <div class="scenario-body">
+              <div class="scenario-title"><h4>响应畸形</h4><span class="chip chip-danger">502</span></div>
+              <p class="scenario-desc">Mock 返回非 JSON 响应，无法解析身份，鉴权服务返回 502 <code>GOC_BAD_RESPONSE</code>。</p>
+              <p class="scenario-path"><code>/launch/malformed</code></p>
+            </div>
+            <a class="action" href="/launch/malformed" aria-label="触发响应畸形场景">触发</a>
+          </article>
+          <article class="scenario">
+            <div class="scenario-body">
+              <div class="scenario-title"><h4>服务不可达</h4><span class="chip chip-danger">502</span></div>
+              <p class="scenario-desc">Mock 返回 HTTP 503，鉴权服务判定上游不可用，返回 502 <code>GOC_UNAVAILABLE</code>；真实断连与 DNS 失败另由自动测试覆盖。</p>
+              <p class="scenario-path"><code>/launch/unavailable</code></p>
+            </div>
+            <a class="action" href="/launch/unavailable" aria-label="触发服务不可达场景">触发</a>
+          </article>
+        </div>
+      </section>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="result-heading">
+    <header class="section-head">
+      <p class="eyebrow">03 / 结果判读</p>
+      <h2 id="result-heading">看到什么算通过</h2>
+      <p class="section-note">除 missing 归应用侧处理外，其余场景均由鉴权服务判定；200 与错误码都是鉴权服务的结果，浏览器呈现取决于预审平台。响应带 X-Request-ID，日志不含令牌。</p>
+    </header>
+    <div class="result-grid">
+      <article class="result result-ok">
+        <p class="result-k">成功 · 200</p>
+        <h3>回到预审平台</h3>
+        <p>预审平台以 alice 或 bob 登录，响应只含 user_id、username、display_name 三个字段。</p>
+      </article>
+      <article class="result result-danger">
+        <p class="result-k">失败 · 4xx / 5xx</p>
+        <h3>拿到固定错误码</h3>
+        <p>响应统一为 <code>{"detail":{"code":"…"}}</code>，可用 X-Request-ID 与服务日志的 id 对照，定位是哪一次校验。</p>
+      </article>
+      <article class="result result-idle">
+        <p class="result-k">环境未就绪</p>
+        <h3>目标页打不开</h3>
+        <p>预审平台未启动时，成功链接无法完成跳转；这是本地环境问题，不是一次校验失败。</p>
+      </article>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="footer-inner">
+    <div>
+      <p class="footer-title">goc-auth-service · 第二阶段</p>
+      <p class="footer-text">GOC Mock 联调菜单。所有用户、令牌与响应均为本地模拟数据；本页只含内联样式与普通链接，不写入 Cookie 或 localStorage，请勿用于生产环境。</p>
+    </div>
+    <p class="footer-badge">仅限本地联调</p>
+  </div>
+</footer>
+</body>
+</html>
