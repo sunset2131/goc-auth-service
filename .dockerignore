@@ -1,0 +1,9 @@
+*
+!requirements.txt
+!wheels/
+wheels/*
+!wheels/.gitkeep
+!wheels/*.whl
+!app/
+!app/*.py
+app/__pycache__/
