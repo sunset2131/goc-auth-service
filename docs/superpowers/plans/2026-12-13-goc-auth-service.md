@@ -1,6 +1,6 @@
 # goc-auth-service 第一阶段实施计划（2026-12-13）
 
-> 校准说明：T1–T5 已按本文实现完成，`tests/test_service.py` 9 组用例全部通过（宿主机 Python 3.11.9 实测，`asyncio.timeout` 需 ≥ 3.11；镜像基于 Python 3.12）。设计稿已修订为与实现一致，无有意偏离；GOC 侧字段细节以现场联调为准，相关逻辑集中在 `app/goc.py`。
+> 校准说明：T1–T5 已按本文实现完成，`tests/test_service.py` 10 组用例全部通过（宿主机 Python 3.11.9 实测，`asyncio.timeout` 需 ≥ 3.11；镜像基于 Python 3.12）。设计稿已修订为与实现一致，无有意偏离；GOC 侧字段细节以现场联调为准，相关逻辑集中在 `app/goc.py`。
 
 ## 一、目标
 
@@ -29,11 +29,11 @@ Dockerfile + .dockerignore                 # 多阶段镜像 goc-auth-service:1.
 - 接口：`GET /health/live`、`GET /health/ready`（只检查配置，不访问 GOC）、`POST /v1/auth/verify`。
 - `POST /v1/auth/verify`：`Authorization: Bearer <调用方密钥>`（只允许一个该头）+ JSON 对象仅一个字段 `{"snc_token": "..."}`；`snc_token` 为非空字符串、UTF-8 ≤ 8192 字节、可打印且不含空白；成功仅回 `user_id`/`username`/`display_name` 三字段。
 - 请求体上限 16 KiB：流式读取累计超过 16384 字节即拒绝（413），判定先于 JSON 解析。
-- 对 GOC 出站：每次请求新建 `httpx.AsyncClient`（连接不跨请求复用、无 Cookie 罐），`GET <GOC_VERIFY_URL>?token=<URL编码的snc_token>`，头 `Accept: application/json`、`Accept-Encoding: identity`；`follow_redirects=False`、`trust_env=False`；`asyncio.timeout(timeout)` + httpx 超时双重时限；响应体流式读取，超 256 KiB 视为畸形。
+- 对 GOC 出站：每次请求新建 `httpx.AsyncClient`（连接不跨请求复用、无 Cookie 罐），`GET <GOC_VERIFY_URL>?token=<URL编码的snc_token>`，头 `Accept: application/json`、`Accept-Encoding: identity`、`Cache-Control: no-cache, no-store` 与 `Pragma: no-cache`（禁上游缓存）；`follow_redirects=False`、`trust_env=False`；`asyncio.timeout(timeout)` + httpx 超时双重时限；响应体流式读取，超 256 KiB 视为畸形。
 - GOC 响应映射（`app/goc.py`）：HTTP 401/403 → 403 `GOC_TOKEN_INVALID`；HTTP 429/5xx → 502 `GOC_UNAVAILABLE`；其余非 200（含 3xx、其他 4xx）或非 identity 压缩 → 502 `GOC_BAD_RESPONSE`。体内 `msgCode`/`code`（须为 int，两者并存须相等）为 401/403 → 403，其他非 200 → 502；`data.userInfo` 中 `username` 兜底 `userName`（两者并存须一致，非空可打印）→ `display_name` 取 `alias` → `nickname` → `username`；`userId`：int（bool 除外）转字符串、非空字符串原样、缺失为 null，其他类型视为畸形。
-- 错误统一 `{"detail": {"code": "..."}}`，错误码集合：400 INVALID_REQUEST、401 CLIENT_UNAUTHORIZED、403 GOC_TOKEN_INVALID、413 REQUEST_TOO_LARGE、415 INVALID_CONTENT_TYPE、502 GOC_BAD_RESPONSE / GOC_UNAVAILABLE、503 SERVICE_NOT_CONFIGURED、504 GOC_TIMEOUT。
+- 错误统一 `{"detail": {"code": "..."}}`，错误码集合：400 INVALID_REQUEST、401 CLIENT_UNAUTHORIZED、403 GOC_TOKEN_INVALID、413 REQUEST_TOO_LARGE、415 INVALID_CONTENT_TYPE、500 INTERNAL_ERROR（未捕获异常兜底，不回显异常细节）、502 GOC_BAD_RESPONSE / GOC_UNAVAILABLE、503 SERVICE_NOT_CONFIGURED、504 GOC_TIMEOUT。
 - 判定顺序：配置（503）→ 调用方鉴权（401，`hmac.compare_digest` 常量时间比对，密钥缺失与错误不区分）→ Content-Type（415，允许 charset）→ 请求体大小（413）→ JSON 与字段（400）→ GOC 调用（超时 504 → 令牌无效 403 → 连接失败/429/5xx 502 GOC_UNAVAILABLE → 畸形 502 GOC_BAD_RESPONSE）。401 表示服务自身鉴权失败，403 表示 GOC 判定令牌无效，语义不混用。
-- 所有响应带 `Cache-Control: no-store` 与 `X-Request-ID`（`uuid4().hex`，服务端生成，忽略调用方传入值）。
+- 所有响应带 `Cache-Control: no-store` 与 `X-Request-ID`（`uuid4().hex`，服务端生成，忽略调用方传入值），框架级 404/405 响应同样如此。
 - 安全与日志：不转发调用方 Cookie/头部给 GOC，GOC `Set-Cookie` 丢弃；日志每响应仅一行 `id=<request_id> status=<HTTP> code=<业务码|OK>`，不记密钥、`snc_token`、调用方名、GOC 正文；httpx/httpcore 日志压至 WARNING（上游 URL query 含 token），uvicorn 以 `--no-access-log` 关闭访问日志。
 
 ## 三、任务分解（已按实现校准）
@@ -50,17 +50,17 @@ Dockerfile + .dockerignore                 # 多阶段镜像 goc-auth-service:1.
 
 ### T3 `app/main.py` — 已交付
 - `create_app(env=None, *, transport=None)` 工厂：测试可注入环境与 `httpx.MockTransport`；模块级 `app = create_app()` 使用真实环境。
-- `respond()` 统一封装响应：随机 request_id、`Cache-Control: no-store`、`X-Request-ID`、单行结构化日志。
+- HTTP 中间件统一封装响应：随机 request_id、`Cache-Control: no-store`、`X-Request-ID`（框架级 404/405 同样生效，忽略调用方传入值）、单行结构化日志；未捕获异常兜底 500 `INTERNAL_ERROR`，不回显异常文本。
 - `/health/live` 恒 200 `{"status":"ok"}`；`/health/ready` 配置合法 200 否则 503；`/v1/auth/verify` 按第二节顺序判定，鉴权要求 `getlist("authorization")` 恰一个头。
 - `_token()`：415 → 413 → 400 的输入校验，全部不出站。
 
 ### T4 `requirements.txt` + `Dockerfile` + `.dockerignore` — 已交付
 - 依赖锁定：`fastapi==0.168.0`、`httpx==0.29.0`、`uvicorn==0.56.0`。
-- 多阶段构建：`dependencies` 阶段把依赖装到 `/packages`，运行阶段仅复制 site-packages 与 `app/`；`USER 10001:10001`；`EXPOSE 8000`；`HEALTHCHECK` 用标准库 urllib 探测 `/health/ready`（间隔 20s、超时 4s、start-period 5s）；`CMD ["python","-m","uvicorn","app.main:app","--host","0.0.0.0","--port","8000","--no-access-log","--no-proxy-headers"]`。
+- 多阶段构建：`dependencies` 阶段把依赖装到 `/packages`，运行阶段仅复制 site-packages 与 `app/`；`USER 10001:10001`；运行层 `chmod -R a-w /srv/app /srv/requirements.txt`，应用文件在镜像内只读；`EXPOSE 8000`；`HEALTHCHECK` 用 httpx 直连 `127.0.0.1:8000/health/ready` 探测（`trust_env=False` 绕过代理环境变量；间隔 20s、超时 4s、start-period 5s）；`CMD ["python","-m","uvicorn","app.main:app","--host","0.0.0.0","--port","8000","--no-access-log","--no-proxy-headers"]`。
 - 离线构建：在有网机器提前拉取基础镜像 `python:3.12-slim-bookworm`（与目标机同架构，随源码一并拷入现场），并用同镜像容器预下载 wheel 到 `wheels/`（`docker run --rm -v "$PWD:/src" -w /src python:3.12-slim-bookworm pip download --only-binary=:all: -r requirements.txt -d wheels`）；`wheels/` 有 .whl 才以 `PIP_NO_INDEX=1` 仅从本地 wheel 安装、构建全程不出网，空目录则在线安装。`wheels/*.whl` 已列入 `.gitignore`，不入库。
 - `.dockerignore` 默认全拒、仅放行 `requirements.txt`、`wheels/*.whl` 与 `app/*.py`（排除 `__pycache__`）：镜像不含 tests/docs/README，只含 app。
 
-### T5 `tests/test_service.py`（unittest，9 组用例）— 已交付
+### T5 `tests/test_service.py`（unittest，10 组用例）— 已交付
 FastAPI TestClient + `httpx.MockTransport` 桩 GOC；命令 `python -m unittest discover -s tests -v`。覆盖：
 1. `test_readiness_requires_valid_settings`：`/health/live` 恒 200；空令牌表、短密钥、重复值、重复 JSON 键、userinfo/query URL、空标签与空端口主机、nan/0 超时等坏配置下 `/health/ready` 与 verify 均 503 且不出站。
 2. `test_only_returns_normalized_identity_and_encodes_query`：恰三字段、数字 `userId` 转字符串、token 以 GET query 发送、出站不带 Authorization。
@@ -71,6 +71,7 @@ FastAPI TestClient + `httpx.MockTransport` 桩 GOC；命令 `python -m unittest 
 7. `test_connect_failure_and_untrusted_payloads`：连接失败与 HTTP 429 → 502 GOC_UNAVAILABLE；`data=null`、`code=200.0`、`msgCode="200"`、`userId=[]`、`username=1`、`username`/`userName` 冲突、`alias=False` → 502 GOC_BAD_RESPONSE。
 8. `test_redirect_and_slow_body`：302 不跟随（出站仅一次）→ 502；慢响应在 0.05s 超时 → 504 GOC_TIMEOUT。
 9. `test_error_and_log_redaction`：日志不含用户 token、调用方密钥、GOC `certification.token`。
+10. `test_framework_errors_are_private`：未知路径（含已关闭的 `/docs`）404 与 GET verify 405 的框架级响应同样带 `Cache-Control: no-store` 与重新生成的 `X-Request-ID`（忽略调用方传入值）；未捕获异常兜底 500 `INTERNAL_ERROR`，异常文本不落日志、不回显。
 
 ## 四、测试与验收步骤
 
